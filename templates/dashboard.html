@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="mb-1">Welcome, {{ session['username'] }}</h3>
+        <p class="text-muted mb-0">Create product barcodes and start billing.</p>
+    </div>
+    <a class="btn btn-success" href="{{ url_for('billing') }}">Go to Billing</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-light fw-semibold">Generate Product Barcode</div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('create_product_barcode') }}">
+                    <div class="mb-3">
+                        <label class="form-label">Product Name</label>
+                        <input type="text" name="product_name" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Price (₹)</label>
+                        <input type="number" name="price" min="0.01" step="0.01" class="form-control" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Stock Quantity</label>
+                        <input type="number" name="stock_quantity" min="0" step="1" class="form-control" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">Generate Barcode</button>
+                </form>
+                <p class="small text-muted mt-3 mb-0">Total products in catalog: {{ total_products }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-light fw-semibold">Latest Generated Barcode</div>
+            <div class="card-body">
+                {% if created_product %}
+                <p class="mb-1"><strong>Product ID:</strong> {{ created_product.product_id }}</p>
+                <p class="mb-1"><strong>Name:</strong> {{ created_product.product_name }}</p>
+                <p class="mb-3"><strong>Price:</strong> {{ created_product.price|inr }}</p>
+                <img src="/{{ created_product.barcode_path }}" alt="Generated barcode" class="barcode-preview">
+                {% else %}
+                <p class="text-muted mb-0">Generate a product barcode to view it here.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

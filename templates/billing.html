@@ -1,0 +1,200 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="row g-4">
+    <div class="col-lg-5">
+        <form method="post" action="{{ url_for('add_to_cart') }}" id="addToCartForm" class="d-none">
+            <input type="hidden" name="auto_scan" id="autoScanInput" value="1">
+            <input type="hidden" name="scanned_value" id="scannedValueInput" value="">
+            <input type="hidden" name="quantity" id="quantityInput" value="1">
+        </form>
+
+        <div class="card shadow-sm">
+            <div class="card-header bg-light fw-semibold">Camera Scanner (Browser API)</div>
+            <div class="card-body">
+                <div id="scannerRegion" class="w-100 rounded border scanner-region"></div>
+                <button type="button" id="startScannerBtn" class="btn btn-outline-success btn-sm mt-2">Start Scanner</button>
+                <p class="small text-muted mt-2 mb-0">Scans Code128 and auto-adds to cart.</p>
+            </div>
+        </div>
+
+        <div class="card shadow-sm mt-4">
+            <div class="card-header bg-light fw-semibold">Image Scan Fallback</div>
+            <div class="card-body">
+                <form method="post" action="{{ url_for('scan_barcode_image') }}" enctype="multipart/form-data">
+                    <label class="form-label">Upload Barcode Image</label>
+                    <input type="file" name="barcode_image" class="form-control" accept="image/*" capture="environment" required>
+                    <button type="submit" class="btn btn-outline-primary btn-sm mt-3">Scan Image and Add to Cart</button>
+                </form>
+                <p class="small text-muted mt-2 mb-0">Use this when live camera scan does not detect the barcode.</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card shadow-sm" id="cartSection">
+            <div class="card-header bg-light fw-semibold">Cart</div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table align-middle">
+                        <thead class="table-success">
+                            <tr>
+                                <th>Product</th>
+                                <th data-translate="Price">Price</th>
+                                <th data-translate="Quantity">Quantity</th>
+                                <th>Subtotal</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in cart_items %}
+                            <tr>
+                                <td>{{ item.product_name }}</td>
+                                <td>{{ item.price|inr }}</td>
+                                <td>{{ item.quantity }}</td>
+                                <td>{{ item.line_total|inr }}</td>
+                                <td>
+                                    <a href="{{ url_for('remove_from_cart', product_id=item.product_id) }}" class="btn btn-sm btn-outline-danger">Remove</a>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                            {% if not cart_items %}
+                            <tr><td colspan="5" class="text-center text-muted">No items in cart.</td></tr>
+                            {% endif %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="receipt-box mt-3">
+                    <div class="d-flex justify-content-between"><span data-translate="Total">Total Items</span><strong>{{ total_items }}</strong></div>
+                    <div class="d-flex justify-content-between"><span>Subtotal</span><strong>{{ subtotal|inr }}</strong></div>
+                    <div class="d-flex justify-content-between"><span>GST (5%)</span><strong>{{ gst|inr }}</strong></div>
+                </div>
+
+                <form method="post" action="{{ url_for('generate_bill') }}" class="mt-3">
+                    <div class="mb-3">
+                        <label class="form-label">Discount (₹)</label>
+                        <input type="number" min="0" step="0.01" value="0" class="form-control" name="discount">
+                    </div>
+                    <button class="btn btn-primary w-100" type="submit" data-translate="Generate Bill">Generate Bill</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/html5-qrcode"></script>
+<script>
+const startBtn = document.getElementById('startScannerBtn');
+const scannerRegion = document.getElementById('scannerRegion');
+const addToCartForm = document.getElementById('addToCartForm');
+const quantityInput = document.getElementById('quantityInput');
+const scannedValueInput = document.getElementById('scannedValueInput');
+let streamRef = null;
+let html5Scanner = null;
+let isScanning = false;
+let scanLock = false;
+let lastScannedValue = '';
+let lastScanAt = 0;
+
+function stopScanner() {
+  if (html5Scanner) {
+    html5Scanner.stop().catch(() => {}).finally(() => {
+      html5Scanner = null;
+      scannerRegion.innerHTML = '';
+      isScanning = false;
+      startBtn.textContent = 'Start Scanner';
+    });
+    return;
+  }
+
+  if (streamRef) {
+    streamRef.getTracks().forEach((track) => track.stop());
+    streamRef = null;
+  }
+  scannerRegion.innerHTML = '';
+  isScanning = false;
+  startBtn.textContent = 'Start Scanner';
+}
+
+function autoAddScanned(rawValue) {
+  const now = Date.now();
+  if (scanLock) return;
+  if (rawValue === lastScannedValue && now - lastScanAt < 2500) return;
+  lastScannedValue = rawValue;
+  lastScanAt = now;
+
+  if (!rawValue || !rawValue.trim()) return;
+
+  scanLock = true;
+  quantityInput.value = '1';
+  scannedValueInput.value = rawValue.trim();
+  stopScanner();
+  addToCartForm.submit();
+}
+
+startBtn.addEventListener('click', async () => {
+  if (isScanning) {
+    stopScanner();
+    return;
+  }
+
+  // Primary scanner: html5-qrcode (better live CODE_128 support).
+  if (window.Html5Qrcode) {
+    try {
+      html5Scanner = new Html5Qrcode('scannerRegion');
+      await html5Scanner.start(
+        { facingMode: 'environment' },
+        {
+          fps: 10,
+          qrbox: { width: 320, height: 140 },
+          aspectRatio: 1.7778,
+        },
+        (decodedText) => {
+          autoAddScanned(decodedText);
+        },
+        () => {}
+      );
+      isScanning = true;
+      startBtn.textContent = 'Stop Scanner';
+      return;
+    } catch (err) {
+      // Fall back to BarcodeDetector below.
+    }
+  }
+
+  if (!('BarcodeDetector' in window)) {
+    alert('Scanner not supported in this browser. Use Chrome/Edge or type barcode manually.');
+    return;
+  }
+
+  try {
+    streamRef = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    scannerRegion.innerHTML = '<video id="fallbackVideo" class="w-100" autoplay muted playsinline></video>';
+    const video = document.getElementById('fallbackVideo');
+    video.srcObject = streamRef;
+    isScanning = true;
+    startBtn.textContent = 'Stop Scanner';
+    const detector = new BarcodeDetector({ formats: ['code_128'] });
+
+    const tick = async () => {
+      if (!streamRef) return;
+      try {
+        const codes = await detector.detect(video);
+        if (codes.length > 0 && codes[0].rawValue) {
+          autoAddScanned(codes[0].rawValue);
+        }
+      } catch (err) {
+        // Ignore frame errors.
+      }
+      requestAnimationFrame(tick);
+    };
+
+    requestAnimationFrame(tick);
+  } catch (err) {
+    alert('Unable to access camera for scanning.');
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card shadow-sm receipt-card">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h4 class="mb-1">Smart Supermarket</h4>
+                <p class="mb-1 text-muted">Digital Receipt</p>
+                <p class="small mb-0 text-muted">D.No 12-4-56, Main Road, Vijayawada, Andhra Pradesh - 520001</p>
+            </div>
+            <button class="btn btn-outline-dark" onclick="window.print()" data-translate="Print">Print</button>
+        </div>
+
+        <div class="row mb-3 border rounded p-2 bg-light-subtle">
+            <div class="col-md-6"><strong>Bill No:</strong> {{ bill.bill_id }}</div>
+            <div class="col-md-6 text-md-end"><strong>Date & Time:</strong> {{ bill.date_time }}</div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-bordered align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th>Product</th>
+                        <th data-translate="Quantity">Quantity</th>
+                        <th data-translate="Price">Price</th>
+                        <th>Subtotal</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in items %}
+                    <tr>
+                        <td>{{ item.product_name }}</td>
+                        <td>{{ item.quantity }}</td>
+                        <td>{{ item.price|inr }}</td>
+                        <td>{{ item.subtotal|inr }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <div class="row mt-3">
+            <div class="col-md-8"></div>
+            <div class="col-md-4">
+                <div class="d-flex justify-content-between"><span>Subtotal</span><strong>{{ bill.total_amount|inr }}</strong></div>
+                <div class="d-flex justify-content-between"><span>GST (5%)</span><strong>{{ bill.gst|inr }}</strong></div>
+                <div class="d-flex justify-content-between"><span>Discount</span><strong>{{ bill.discount|inr }}</strong></div>
+                <hr>
+                <div class="d-flex justify-content-between fs-5"><span data-translate="Total">Total</span><strong>{{ bill.final_total|inr }}</strong></div>
+            </div>
+        </div>
+
+        <div class="text-center mt-4">
+            <img src="/{{ bill.qr_path }}" alt="Bill QR" class="qr-image mb-2">
+            <p class="small text-muted mb-0">Scan QR for receipt metadata</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
